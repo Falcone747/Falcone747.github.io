@@ -16,34 +16,18 @@
       var s = JSON.parse(raw);
       s.lessons = s.lessons || {};
       s.quiz = s.quiz || {};
-      s.badges = s.badges || [];
       return s;
     } catch (e) {
       return blank();
     }
   }
   function blank() {
-    return { track: null, onboard: null, lessons: {}, quiz: {}, badges: [], seen: "", streak: 0, showAll: false };
+    return { track: null, onboard: null, lessons: {}, quiz: {}, showAll: false };
   }
   var state = load();
 
   function save() {
-    state.xp = xp();
     localStorage.setItem(KEY, JSON.stringify(state));
-  }
-  function today() {
-    return new Date().toISOString().slice(0, 10);
-  }
-  function touchStreak() {
-    var t = today();
-    if (state.seen === t) return;
-    var prev = state.seen;
-    state.seen = t;
-    if (!prev) state.streak = 1;
-    else {
-      var d = (new Date(t) - new Date(prev)) / 86400000;
-      state.streak = d === 1 ? (state.streak || 0) + 1 : 1;
-    }
   }
 
   function flat() {
@@ -75,42 +59,6 @@
   function markComplete(l) {
     var r = rec(l.id);
     r.complete = lessonComplete(l);
-    if (r.complete) {
-      var m = find(l.id).m;
-      if (m.lessons.every(function (x) { return lessonComplete(x); }) && state.badges.indexOf(m.id) < 0) {
-        state.badges.push(m.id);
-      }
-    }
-  }
-  function unlocked(m, i) {
-    if (i === 0) {
-      var mi = ALL.indexOf(m);
-      if (mi <= 0) return true;
-      return ALL[mi - 1].lessons.every(function (l) { return lessonComplete(l); });
-    }
-    return lessonComplete(m.lessons[i - 1]);
-  }
-  function xp() {
-    var n = 0;
-    flat().forEach(function (x) {
-      var r = state.lessons[x.l.id];
-      if (!r) return;
-      var c;
-      for (c in r.checks) if (r.checks[c]) n += 8;
-      for (c in r.done) if (r.done[c]) n += 15;
-      if (r.complete) n += 40;
-      (x.l.quiz || []).forEach(function (q, qi) {
-        if (r.quiz[qi] && r.quiz[qi].ok && r.quiz[qi].tries === 1) n += 20;
-        else if (r.quiz[qi] && r.quiz[qi].ok) n += 8;
-      });
-    });
-    n += state.badges.length * 80;
-    return n;
-  }
-  function level(n) {
-    var names = ["Observer", "Operator", "Builder", "Architect", "Sovereign"];
-    var lv = Math.min(names.length, 1 + Math.floor(n / 400));
-    return { n: lv, name: names[lv - 1], next: lv * 400 };
   }
   function esc(s) {
     return String(s == null ? "" : s)
@@ -172,7 +120,7 @@
         '<text x="360" y="246" text-anchor="middle" fill="#C8FF3D" font-size="14" font-family="Inter,sans-serif">Your running system</text></svg>';
     }
     if (name === "autonomy") {
-      return '<svg ' + common + ' aria-label="Autonomy levels">' +
+      return '<svg ' + common + ' aria-label="Autonomy modes">' +
         boxes(["Alone", "Approve", "Forbidden"]) + "</svg>";
     }
     return "";
@@ -233,24 +181,20 @@
     var all = flat();
     var done = all.filter(function (x) { return lessonComplete(x.l); }).length;
     var pct = all.length ? Math.round(100 * done / all.length) : 0;
-    var xpv = xp();
-    var lv = level(xpv);
-    return { all: all.length, done: done, pct: pct, xp: xpv, lv: lv };
+    return { all: all.length, done: done, pct: pct };
   }
 
   function shell(main) {
     var p = progressBits();
     var mods = ALL.map(function (m) {
       var dn = m.lessons.filter(lessonComplete).length;
-      var open = unlocked(m, 0);
-      var badge = state.badges.indexOf(m.id) >= 0;
-      return '<button type="button" class="mod' + (view.id && find(view.id) && find(view.id).m.id === m.id ? " on" : "") + '" data-go="' + (open ? m.lessons[0].id : "") + '"' + (open ? "" : " disabled") + ">" +
-        '<span class="modt">' + (badge ? "★ " : "") + esc(m.title) + "</span>" +
-        '<span class="modp">' + dn + "/" + m.lessons.length + (open ? "" : " · locked") + "</span></button>";
+      return '<button type="button" class="mod' + (view.id && find(view.id) && find(view.id).m.id === m.id ? " on" : "") + '" data-go="' + m.lessons[0].id + '">' +
+        '<span class="modt">' + esc(m.title) + "</span>" +
+        '<span class="modp">' + dn + "/" + m.lessons.length + "</span></button>";
     }).join("");
     root.innerHTML =
       '<div class="topbar"><div class="brand"><img src="/exior-preview/assets/brand/logo-nav.png" alt="EXIOR"><span class="tier">' + (TIER === "business" ? "Business" : "One") + "</span></div>" +
-      '<div class="grow"><div class="pmeta">' + p.done + " / " + p.all + " lessons · " + p.pct + '% · <b>' + p.xp + " XP</b> · Lv " + p.lv.n + " " + p.lv.name + " · streak " + (state.streak || 0) + "d</div>" +
+      '<div class="grow"><div class="pmeta">' + p.done + " / " + p.all + " lessons · " + p.pct + "%</div>" +
       '<div class="pbar" aria-hidden="true"><i style="width:' + p.pct + '%"></i></div></div>' +
       '<button type="button" class="ghost" id="navbtn" aria-label="Open modules">Modules</button></div>' +
       '<div class="layout"><aside class="side" id="side"><div class="sideh"><button type="button" data-go="home">Course home</button>' +
@@ -261,29 +205,20 @@
   }
 
   function homeHTML() {
-    var p = progressBits();
     var next = null;
     flat().forEach(function (x) {
-      if (!next && unlocked(x.m, x.i) && !lessonComplete(x.l)) next = x;
+      if (!next && !lessonComplete(x.l)) next = x;
     });
-    var badges = ALL.map(function (m) {
-      var on = state.badges.indexOf(m.id) >= 0;
-      return '<div class="badge' + (on ? " on" : "") + '"><b>' + (on ? "★" : "☆") + "</b><span>" + esc(m.badge || m.title) + "</span></div>";
-    }).join("");
     return '<section class="heroish"><p class="k">EXIOR ' + (TIER === "business" ? "Business" : "One") + "</p>" +
       "<h1>Your sovereign system, one checked step at a time.</h1>" +
       "<p class=\"lead\">Same finish line for every track: a system you run, on hardware or a server you control, with open-weight models, a gateway, memory, and agents that prepare work for your approval.</p>" +
-      '<div class="statrow"><div><b>' + p.lv.name + "</b><span>Level " + p.lv.n + "</span></div><div><b>" + p.xp + "</b><span>XP</span></div><div><b>" + (state.streak || 0) + "</b><span>day streak</span></div><div><b>" + state.badges.length + "/" + ALL.length + "</b><span>badges</span></div></div>" +
-      (next ? '<p><button type="button" class="cta" data-go="' + next.l.id + '">Continue · ' + esc(next.l.title) + "</button></p>" : '<p class="lead">Every lesson in this access level is complete.</p>') +
-      "</section><h2>Badges</h2><div class=\"badges\">" + badges + "</div>" +
+      (next ? '<p><button type="button" class="cta" data-go="' + next.l.id + '">Continue · ' + esc(next.l.title) + "</button></p>" : '<p class="lead">Every lesson in this course is complete.</p>') +
+      "</section>" +
       '<p class="fine">Worked example throughout: Northlight Studio, a fictional one-person brand studio. It is a teaching thread, not a customer.</p>';
   }
 
   function lessonHTML(x) {
     var l = x.l, m = x.m, r = rec(l.id);
-    if (!unlocked(m, x.i)) {
-      return "<h1>Locked</h1><p>Finish the previous step first. The next lesson opens when its “Done when” checks are ticked.</p>";
-    }
     var checks = (l.checklist || []).map(function (c, i) {
       return '<label class="tick"><input type="checkbox" data-check="' + i + '"' + (r.checks[i] ? " checked" : "") + "> <span>" + gloss(c) + "</span></label>";
     }).join("");
@@ -291,33 +226,31 @@
       return '<label class="tick gate"><input type="checkbox" data-done="' + i + '"' + (r.done[i] ? " checked" : "") + "> <span>" + gloss(c) + "</span></label>";
     }).join("");
     var quiz = (l.quiz || []).map(function (q, qi) {
-      var ans = r.quiz[qi];
+      var open = r.quiz[qi] && r.quiz[qi].show;
       var opts = q.choices.map(function (c, ci) {
-        var cls = "";
-        if (ans && ans.picked === ci) cls = ans.ok ? " good" : " bad";
-        return '<button type="button" class="opt' + cls + '" data-quiz="' + qi + '" data-choice="' + ci + '">' + esc(c) + "</button>";
+        var cls = open && ci === q.answer ? " shown" : "";
+        return '<p class="opt' + cls + '">' + esc(c) + "</p>";
       }).join("");
-      var fb = "";
-      if (ans) fb = '<p class="fb ' + (ans.ok ? "good" : "bad") + '">' + (ans.ok ? "Correct. " : "Not yet. ") + gloss(q.why) + "</p>";
-      return '<div class="qcard"><p><b>Q' + (qi + 1) + ".</b> " + gloss(q.q) + "</p>" + opts + fb + "</div>";
+      var fb = open ? '<p class="fb">' + gloss(q.why) + "</p>" : "";
+      var btn = open ? "" : '<button type="button" class="ghost" data-reveal="' + qi + '">Show answer</button>';
+      return '<div class="qcard"><p><b>Q' + (qi + 1) + ".</b> " + gloss(q.q) + "</p>" + opts + btn + fb + "</div>";
     }).join("");
     var flatList = flat();
     var idx = flatList.findIndex(function (y) { return y.l.id === l.id; });
     var prev = idx > 0 ? flatList[idx - 1] : null;
     var next = idx < flatList.length - 1 ? flatList[idx + 1] : null;
-    var nextOk = !!r.complete && next && unlocked(next.m, next.i);
-    return '<p class="k">' + esc(m.title) + " · " + (x.i + 1) + " / " + m.lessons.length + " · " + (l.minutes || 8) + " min · " + (l.xp || 40) + " XP</p>" +
+    return '<p class="k">' + esc(m.title) + " · " + (x.i + 1) + " / " + m.lessons.length + " · " + (l.minutes || 8) + " min</p>" +
       "<h1>" + esc(l.title) + "</h1>" +
       '<div class="gw"><div><b>Goal</b><p>' + gloss(l.goal) + "</p></div><div><b>Why</b><p>" + gloss(l.why) + "</p></div></div>" +
       '<div class="toolbar"><button type="button" class="ghost" id="slides">Slide mode</button>' +
       '<label class="tick inline"><input type="checkbox" id="showall"' + (state.showAll ? " checked" : "") + "> Show every track’s notes</label></div>" +
       renderBlocks(l.blocks) +
       "<h3>Checklist</h3>" + checks +
-      "<h3>Done when</h3><p class=\"fine\">Tick these to mark the lesson complete and unlock the next step.</p>" + dones +
+      "<h3>Done when</h3><p class=\"fine\">Tick these for yourself. Every lesson is already open.</p>" + dones +
       (quiz ? "<h3>Check yourself</h3>" + quiz : "") +
       '<div class="navrow">' +
       (prev ? '<button type="button" class="ghost" data-go="' + prev.l.id + '">Previous</button>' : "<span></span>") +
-      (next ? '<button type="button" class="cta" data-go="' + next.l.id + '"' + (nextOk || (r.complete && unlocked(next.m, next.i)) ? "" : " disabled") + ">Next step</button>" : "<span></span>") +
+      (next ? '<button type="button" class="cta" data-go="' + next.l.id + '">Next step</button>' : "<span></span>") +
       "</div>";
   }
 
@@ -360,7 +293,6 @@
     var paint = view.name + ":" + (view.id || "") + ":" + (view.slide || 0);
     var keepScroll = paint === lastPaint;
     lastPaint = paint;
-    touchStreak();
     if (!state.track) { renderOnboard(); save(); return; }
     var main = "";
     if (view.name === "glossary") main = glossaryHTML();
@@ -456,17 +388,11 @@
       else { view.slide++; render(); }
       return;
     }
-    var quizBtn = e.target.closest("[data-quiz]");
-    if (quizBtn && view.id) {
-      var x2 = find(view.id);
-      var qi = +quizBtn.getAttribute("data-quiz");
-      var ci = +quizBtn.getAttribute("data-choice");
-      var q = x2.l.quiz[qi];
+    var reveal = e.target.closest("[data-reveal]");
+    if (reveal && view.id) {
+      var qi = +reveal.getAttribute("data-reveal");
       var r = rec(view.id);
-      var prev = r.quiz[qi] || { tries: 0 };
-      r.quiz[qi] = { picked: ci, ok: ci === q.answer, tries: (prev.tries || 0) + (prev.ok ? 0 : 1) };
-      if (prev.ok) r.quiz[qi].tries = prev.tries;
-      markComplete(x2.l);
+      r.quiz[qi] = { show: true };
       save();
       render();
       return;
