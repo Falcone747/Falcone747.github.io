@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Run-cost calculator</title>
+<link rel="icon" href="/exior-preview/assets/brand/favicon.png">
+<style>
+@font-face{font-family:Inter;src:url(/exior-preview/assets/fonts/inter-latin.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{--bg:#060607;--ink:#F4F4F6;--mut:#B7B7C0;--line:rgba(255,255,255,.09);--hi:#C8FF3D;--card:#0E0E11}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:32px 18px 80px}
+h1{font-size:clamp(32px,5vw,48px);letter-spacing:-.04em;line-height:1.05}
+p{color:var(--mut)}
+form{display:grid;gap:14px}
+fieldset{border:1px solid var(--line);border-radius:14px;background:var(--card);margin:0;padding:14px}
+legend{padding:0 6px;color:var(--hi);font-size:13px;letter-spacing:.08em;text-transform:uppercase}
+label{display:grid;gap:4px;margin:8px 0;font-size:14px;color:var(--mut)}
+input{background:#0A0A0C;border:1px solid var(--line);border-radius:8px;color:#fff;padding:8px 10px;font:inherit}
+.out{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.out div{border:1px solid var(--line);border-radius:12px;padding:12px;background:#101014}
+.out b{display:block;font-size:28px;letter-spacing:-.03em}
+button{background:var(--hi);color:#111;font-weight:800;border:0;border-radius:12px;padding:12px 16px;cursor:pointer}
+@media(max-width:700px){.out{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>What it costs to run.</h1>
+<p>Type numbers from your bill or from a provider page you have open. Empty fields count as unknown, not as zero. This page does not fetch prices and it does not include tax. The course price is separate.</p>
+<form id="f">
+<fieldset>
+<legend>Hardware you own</legend>
+<label>Price you paid <input name="hw" inputmode="decimal" placeholder="blank"></label>
+<label>Months you will keep it <input name="months" inputmode="decimal" placeholder="blank"></label>
+</fieldset>
+<fieldset>
+<legend>Electricity</legend>
+<label>Watts while the machine works <input name="watts" inputmode="decimal" placeholder="blank"></label>
+<label>Hours per day <input name="hours" inputmode="decimal" placeholder="blank"></label>
+<label>Days per month <input name="days" inputmode="decimal" placeholder="blank"></label>
+<label>Price per kWh <input name="kwh" inputmode="decimal" placeholder="blank"></label>
+</fieldset>
+<fieldset>
+<legend>GPU you rent by the hour</legend>
+<label>Price per hour <input name="gpu" inputmode="decimal" placeholder="blank"></label>
+<label>Hours you will actually run it this month <input name="gpuh" inputmode="decimal" placeholder="blank"></label>
+</fieldset>
+<fieldset>
+<legend>Token API, if you use one</legend>
+<label>Input tokens this month <input name="tin" inputmode="decimal" placeholder="blank"></label>
+<label>Price per million input tokens <input name="pin" inputmode="decimal" placeholder="blank"></label>
+<label>Output tokens this month <input name="tout" inputmode="decimal" placeholder="blank"></label>
+<label>Price per million output tokens <input name="pout" inputmode="decimal" placeholder="blank"></label>
+</fieldset>
+<fieldset>
+<legend>Hosted seat you still pay</legend>
+<label>Price per month <input name="sub" inputmode="decimal" placeholder="blank"></label>
+</fieldset>
+<button type="submit">Calculate from what I typed</button>
+</form>
+<div class="out" id="out" hidden>
+<div><b id="own">—</b><span>Your stack / month</span></div>
+<div><b id="rent">—</b><span>Seat you typed / month</span></div>
+<div><b id="yown">—</b><span>Your stack × 12</span></div>
+<div><b id="yrent">—</b><span>Seat × 12</span></div>
+</div>
+<p id="miss"></p>
+<p>Twelve times a monthly figure is arithmetic for comparison. It is not a vendor’s annual plan. Write the date and the page next to any price you keep.</p>
+</main>
+<script>
+function num(form, name){
+  var v = form.elements[name].value.trim();
+  if(v==="") return null;
+  var n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+document.getElementById("f").addEventListener("submit", function(e){
+  e.preventDefault();
+  var missing = [];
+  function need(name, label){
+    var n = num(e.target, name);
+    if(n===null) missing.push(label);
+    return n;
+  }
+  var hw = need("hw","hardware price"), months = need("months","months");
+  var watts = need("watts","watts"), hours = need("hours","hours per day"), days = need("days","days"), kwh = need("kwh","price per kWh");
+  var gpu = need("gpu","GPU hourly"), gpuh = need("gpuh","GPU hours");
+  var tin = need("tin","input tokens"), pin = need("pin","input price"), tout = need("tout","output tokens"), pout = need("pout","output price");
+  var sub = need("sub","seat price");
+  var out = document.getElementById("out");
+  if(missing.length){
+    out.hidden = true;
+    document.getElementById("miss").textContent = "Still blank: " + missing.join(", ") + ". Fill them from a source, or type 0 only when you mean zero.";
+    return;
+  }
+  document.getElementById("miss").textContent = "";
+  var hardware = months>0 ? hw/months : 0;
+  var power = (watts/1000)*hours*days*kwh;
+  var rental = gpu*gpuh;
+  var tokens = (tin/1e6)*pin + (tout/1e6)*pout;
+  var own = hardware+power+rental+tokens;
+  function money(n){return n.toLocaleString(undefined,{maximumFractionDigits:2})};
+  document.getElementById("own").textContent = money(own);
+  document.getElementById("rent").textContent = money(sub);
+  document.getElementById("yown").textContent = money(own*12);
+  document.getElementById("yrent").textContent = money(sub*12);
+  out.hidden = false;
+});
+</script>
+</body>
+</html>
