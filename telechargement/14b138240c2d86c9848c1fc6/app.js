@@ -113,11 +113,11 @@
       return '<svg ' + common + ' aria-label="Three tracks, one system">' +
         '<text x="360" y="36" text-anchor="middle" fill="#F4F4F6" font-size="16" font-family="Inter,sans-serif">Three ways in. One system at the end.</text>' +
         chip(40, 70, "Beginner") + chip(260, 70, "Owner") + chip(480, 70, "Technical") +
-        '<path d="M140 130 C140 180, 360 160, 360 220" fill="none" stroke="#C8FF3D" stroke-width="2"/>' +
-        '<path d="M360 130 L360 220" fill="none" stroke="#C8FF3D" stroke-width="2"/>' +
-        '<path d="M580 130 C580 180, 360 160, 360 220" fill="none" stroke="#C8FF3D" stroke-width="2"/>' +
-        '<rect x="230" y="220" width="260" height="40" rx="10" fill="#14140A" stroke="#C8FF3D"/>' +
-        '<text x="360" y="246" text-anchor="middle" fill="#C8FF3D" font-size="14" font-family="Inter,sans-serif">Your running system</text></svg>';
+        '<path d="M140 130 C140 180, 360 160, 360 220" fill="none" stroke="#8B5CFF" stroke-width="2"/>' +
+        '<path d="M360 130 L360 220" fill="none" stroke="#8B5CFF" stroke-width="2"/>' +
+        '<path d="M580 130 C580 180, 360 160, 360 220" fill="none" stroke="#8B5CFF" stroke-width="2"/>' +
+        '<rect x="230" y="220" width="260" height="40" rx="10" fill="#1A1530" stroke="#8B5CFF"/>' +
+        '<text x="360" y="246" text-anchor="middle" fill="#8B5CFF" font-size="14" font-family="Inter,sans-serif">Your running system</text></svg>';
     }
     if (name === "autonomy") {
       return '<svg ' + common + ' aria-label="Autonomy modes">' +
@@ -134,7 +134,7 @@
       s += '<rect x="' + x + '" y="90" width="' + w + '" height="78" rx="12" fill="#101014" stroke="rgba(255,255,255,.14)"/>';
       s += '<text x="' + (x + w / 2) + '" y="134" text-anchor="middle" fill="#F4F4F6" font-size="13" font-family="Inter,sans-serif">' + esc(lb) + "</text>";
       if (i < labels.length - 1) {
-        s += '<path d="M' + (x + w) + ' 129 H' + (x + w + gap) + '" stroke="#C8FF3D" stroke-width="2"/>';
+        s += '<path d="M' + (x + w) + ' 129 H' + (x + w + gap) + '" stroke="#8B5CFF" stroke-width="2"/>';
       }
     });
     return s;
@@ -177,8 +177,9 @@
     return "Note";
   }
 
+  function isOpener(l) { return !!(l.story || l.resources); }
   function progressBits() {
-    var all = flat();
+    var all = flat().filter(function (x) { return !isOpener(x.l); });
     var done = all.filter(function (x) { return lessonComplete(x.l); }).length;
     var pct = all.length ? Math.round(100 * done / all.length) : 0;
     return { all: all.length, done: done, pct: pct };
@@ -187,10 +188,11 @@
   function shell(main) {
     var p = progressBits();
     var mods = ALL.map(function (m) {
-      var dn = m.lessons.filter(lessonComplete).length;
+      var work = m.lessons.filter(function (l) { return !isOpener(l); });
+      var dn = work.filter(lessonComplete).length;
       return '<button type="button" class="mod' + (view.id && find(view.id) && find(view.id).m.id === m.id ? " on" : "") + '" data-go="' + m.lessons[0].id + '">' +
         '<span class="modt">' + esc(m.title) + "</span>" +
-        '<span class="modp">' + dn + "/" + m.lessons.length + "</span></button>";
+        '<span class="modp">' + dn + "/" + work.length + "</span></button>";
     }).join("");
     root.innerHTML =
       '<div class="topbar"><div class="brand"><img src="/exior-preview/assets/brand/logo-nav.png" alt="EXIOR"><span class="tier">' + (TIER === "business" ? "Business" : "One") + "</span></div>" +
@@ -207,8 +209,9 @@
   function homeHTML() {
     var next = null;
     flat().forEach(function (x) {
-      if (!next && !lessonComplete(x.l)) next = x;
+      if (!next && !isOpener(x.l) && !lessonComplete(x.l)) next = x;
     });
+    if (next && next.i === 1 && next.m.lessons[0].story) next = { m: next.m, l: next.m.lessons[0], i: 0 };
     return '<section class="heroish"><p class="k">EXIOR ' + (TIER === "business" ? "Business" : "One") + "</p>" +
       "<h1>Your sovereign system, one checked step at a time.</h1>" +
       "<p class=\"lead\">Same finish line for every track: a system you run, on hardware or a server you control, with open-weight models, a gateway, memory, and agents that prepare work for your approval.</p>" +
@@ -217,7 +220,46 @@
       '<p class="fine">Worked example throughout: Northlight Studio, a fictional one-person brand studio. It is a teaching thread, not a customer.</p>';
   }
 
+  function navRow(l) {
+    var flatList = flat();
+    var idx = flatList.findIndex(function (y) { return y.l.id === l.id; });
+    var prev = idx > 0 ? flatList[idx - 1] : null;
+    var next = idx < flatList.length - 1 ? flatList[idx + 1] : null;
+    return '<div class="navrow">' +
+      (prev ? '<button type="button" class="ghost" data-go="' + prev.l.id + '">Previous</button>' : "<span></span>") +
+      (next ? '<button type="button" class="cta" data-go="' + next.l.id + '">' + (l.story ? "Start the module" : "Next step") + "</button>" : "<span></span>") +
+      "</div>";
+  }
+  function storyHTML(x) {
+    var s = x.l.story, m = x.m;
+    var paras = s.paras.map(function (p) { return "<p>" + esc(p) + "</p>"; }).join("");
+    var scene = s.scene.map(function (p) { return "<p>" + esc(p) + "</p>"; }).join("");
+    var terms = s.terms.map(function (t) { return "<div><dt>" + esc(t.term) + "</dt><dd>" + esc(t.plain) + "</dd></div>"; }).join("");
+    var src = s.sources.map(function (c) { return '<li><a href="' + esc(c.url) + '" target="_blank" rel="noopener">' + esc(c.label) + "</a></li>"; }).join("");
+    return '<p class="k">' + esc(m.title) + " · Opening</p>" +
+      '<h1 class="metal">' + esc(x.l.title) + "</h1>" +
+      '<section class="st-story"><p class="st-k">' + esc(s.kicker) + "</p>" + paras + "</section>" +
+      '<blockquote class="st-analogy">' + esc(s.analogy) + "</blockquote>" +
+      '<section class="st-scene"><p class="st-k">Picture it</p>' + scene + "</section>" +
+      '<aside class="st-terms"><h3>Key terms</h3><dl>' + terms + "</dl></aside>" +
+      '<p class="st-next">' + esc(s.next) + "</p>" +
+      '<details class="st-src" open><summary>Sources</summary><ol>' + src + "</ol></details>" +
+      navRow(x.l);
+  }
+  function resourcesHTML(x) {
+    var g = x.l.resources;
+    var cards = g.courses.map(function (c, i) {
+      return '<article class="rs-card"><span class="rs-n">' + (i + 1) + '</span><h3><a href="' + esc(c.url) + '" target="_blank" rel="noopener">' + esc(c.name) + "</a></h3>" +
+        '<p class="rs-by">' + esc(c.by) + "</p><p>" + esc(c.what) + '</p><p class="fine">' + esc(c.note) + "</p></article>";
+    }).join("");
+    return '<p class="k">' + esc(x.m.title) + " · After the course</p><h1 class=\"metal\">" + esc(g.title) + "</h1>" +
+      '<p class="lead">' + esc(g.subtitle) + '</p><div class="rs-grid">' + cards + "</div>" +
+      '<aside class="call"><b>What they do not cover</b><p>' + esc(g.gap) + "</p></aside>" + navRow(x.l);
+  }
+
   function lessonHTML(x) {
+    if (x.l.story) return storyHTML(x);
+    if (x.l.resources) return resourcesHTML(x);
     var l = x.l, m = x.m, r = rec(l.id);
     var checks = (l.checklist || []).map(function (c, i) {
       return '<label class="tick"><input type="checkbox" data-check="' + i + '"' + (r.checks[i] ? " checked" : "") + "> <span>" + gloss(c) + "</span></label>";
@@ -239,7 +281,8 @@
     var idx = flatList.findIndex(function (y) { return y.l.id === l.id; });
     var prev = idx > 0 ? flatList[idx - 1] : null;
     var next = idx < flatList.length - 1 ? flatList[idx + 1] : null;
-    return '<p class="k">' + esc(m.title) + " · " + (x.i + 1) + " / " + m.lessons.length + " · " + (l.minutes || 8) + " min</p>" +
+    var work = m.lessons.filter(function (y) { return !isOpener(y); });
+    return '<p class="k">' + esc(m.title) + " · " + (work.indexOf(l) + 1) + " / " + work.length + " · " + (l.minutes || 8) + " min</p>" +
       "<h1>" + esc(l.title) + "</h1>" +
       '<div class="gw"><div><b>Goal</b><p>' + gloss(l.goal) + "</p></div><div><b>Why</b><p>" + gloss(l.why) + "</p></div></div>" +
       '<div class="toolbar"><button type="button" class="ghost" id="slides">Slide mode</button>' +
